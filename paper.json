@@ -1,0 +1,158 @@
+{
+  "order": 12,
+  "slug": "jamba",
+  "title": "Jamba: A Hybrid Transformer-Mamba Language Model",
+  "shortTitle": "Jamba",
+  "authors": "Oren Lieber et al.",
+  "year": 2024,
+  "arxiv": "2403.19887",
+  "module": "Hybrid Architectures",
+  "difficulty": "Advanced",
+  "minutes": 70,
+  "prerequisites": [
+    "Transformer attention",
+    "Mamba selective SSMs",
+    "Sparse mixture-of-experts routing"
+  ],
+  "oneLine": "Jamba interleaves Mamba and attention layers and adds sparse experts, combining constant-state recurrent efficiency, precise content lookup, and high parameter capacity.",
+  "problem": [
+    "Transformers offer strong content-based retrieval but long contexts create quadratic attention work and KV caches that grow with sequence length.",
+    "Mamba offers linear sequence processing and fixed recurrent state, yet pure SSMs may not match attention on every associative recall or retrieval pattern.",
+    "Dense parameter growth increases compute per token, while production models need more capacity under finite accelerator memory and latency budgets."
+  ],
+  "intuition": [
+    "Use many Mamba layers as efficient memory processors and periodically insert attention layers as exact content-addressable lookup checkpoints.",
+    "Place a sparse MoE feed-forward block in selected layers: every token activates only a few experts, so total parameters grow faster than per-token FLOPs.",
+    "The architecture is a systems tradeoff, not a claim that one primitive wins universally; layer ratios, active experts, cache size, and hardware jointly determine performance."
+  ],
+  "visual": {
+    "title": "Interleaved hybrid block stack",
+    "caption": "A typical repeating pattern uses mostly Mamba mixers, occasional attention mixers, and MoE feed-forward layers at a chosen cadence.",
+    "steps": [
+      "Normalize the residual stream and pass it through either Mamba or attention according to the layer schedule.",
+      "Add the mixer output back through a residual connection.",
+      "Run a dense MLP or route the token to selected experts in an MoE layer.",
+      "Repeat the pattern so cheap recurrent memory and global attention complement each other."
+    ]
+  },
+  "math": [
+    {
+      "name": "Hybrid residual mixer",
+      "formula": "x′ₗ = xₗ + Mixerₗ(Norm(xₗ)), Mixerₗ ∈ {Mamba, Attention}",
+      "plainEnglish": "Each layer selects one sequence-mixing primitive while preserving a common normalized residual interface.",
+      "variables": [
+        "xₗ: residual stream",
+        "Mixerₗ: scheduled layer type",
+        "Norm: pre-normalization",
+        "x′ₗ: post-mixer state"
+      ]
+    },
+    {
+      "name": "Top-k expert output",
+      "formula": "MoE(x)=Σᵢ∈TopK(r(x)) pᵢ(x)Eᵢ(x)",
+      "plainEnglish": "A router scores experts, activates only the best k for each token, and combines their outputs with routing weights.",
+      "variables": [
+        "r(x): router logits",
+        "pᵢ: normalized selected weight",
+        "Eᵢ: expert MLP",
+        "k: active expert count"
+      ]
+    },
+    {
+      "name": "Cache contrast",
+      "formula": "attention cache ∝ Lattn × sequence × KV width; Mamba state ∝ Lmamba × state size",
+      "plainEnglish": "Only attention layers accumulate per-token keys and values; Mamba layers carry a fixed recurrent state, so interleaving cuts long-context cache growth.",
+      "variables": [
+        "Lattn: number of attention layers",
+        "Lmamba: number of Mamba layers",
+        "sequence: decoded prefix length"
+      ]
+    }
+  ],
+  "workedExample": {
+    "title": "Cache savings from interleaving",
+    "setup": "Compare a 32-layer all-attention model with a 32-layer hybrid containing 8 attention and 24 Mamba layers, assuming equal KV width in attention layers.",
+    "steps": [
+      "The all-attention model stores KV entries for 32 layers at every cached token.",
+      "The hybrid stores growing KV entries for only 8 layers; Mamba layers use fixed states.",
+      "Ignoring the fixed states and other details, sequence-dependent KV storage is 8/32=25% of the all-attention baseline."
+    ],
+    "answer": "The simplified hybrid has roughly a fourfold reduction in the part of inference cache that grows with context length."
+  },
+  "implementation": [
+    "Represent the layer schedule explicitly in configuration so checkpoints exactly reproduce attention-to-Mamba and MoE cadence.",
+    "Maintain two inference cache types: per-token KV tensors for attention layers and fixed convolution/SSM states for Mamba layers.",
+    "Use capacity-aware expert routing and expert parallel collectives; sparse parameters save compute only if routing and communication are efficient.",
+    "Benchmark prefill, decode, throughput, and memory separately across context lengths because the hybrid advantage changes with workload."
+  ],
+  "readingGuide": {
+    "before": [
+      "List strengths and costs of attention, Mamba, and MoE separately.",
+      "Understand the difference between total and active parameter counts."
+    ],
+    "while": [
+      "Track reported layer ratios and which blocks contain experts.",
+      "Separate architectural ablations from system-level throughput results."
+    ],
+    "after": [
+      "Design a 12-layer hybrid schedule and justify each attention position.",
+      "Calculate KV-cache reduction for two candidate ratios."
+    ]
+  },
+  "memoryHooks": [
+    "Jamba = attention precision + Mamba efficiency + MoE capacity.",
+    "Interleave mixers; do not force one mechanism to solve every dependency.",
+    "Total parameters may be huge while active parameters per token stay smaller."
+  ],
+  "interview": [
+    {
+      "question": "Why retain any attention layers in Jamba?",
+      "answer": "Attention provides direct content-addressed interaction between token pairs and can complement the compressed recurrent state on retrieval-heavy patterns."
+    },
+    {
+      "question": "Where does Jamba's inference memory advantage come from?",
+      "answer": "Mamba layers keep fixed-size recurrent states rather than a key-value vector for every previous token. Only the interleaved attention layers have sequence-growing KV caches."
+    },
+    {
+      "question": "What does MoE add to the hybrid?",
+      "answer": "It increases total parameter capacity and expert specialization while activating only a small number of expert MLPs per token, limiting dense compute growth."
+    }
+  ],
+  "pitfalls": [
+    "A hybrid is not automatically faster; frequent format changes, expert communication, and weak fused kernels can erase theoretical savings.",
+    "Total parameter count is not the same as memory touched or FLOPs used per token in an MoE model.",
+    "The best attention-to-Mamba ratio is workload- and scale-dependent, so the paper's configuration is evidence, not a universal constant."
+  ],
+  "quiz": [
+    {
+      "question": "Which Jamba component has a cache that grows with decoded sequence length?",
+      "choices": [
+        "Attention KV cache",
+        "Mamba recurrent state",
+        "RMSNorm gain"
+      ],
+      "correct": 0,
+      "explanation": "Each attention layer stores past keys and values; Mamba carries a fixed-size state."
+    },
+    {
+      "question": "Why add MoE layers?",
+      "choices": [
+        "Increase capacity with sparse active compute",
+        "Remove all routing",
+        "Make attention quadratic"
+      ],
+      "correct": 0,
+      "explanation": "Only selected experts run for each token while many expert parameters exist."
+    },
+    {
+      "question": "What is the central hybrid design idea?",
+      "choices": [
+        "Interleave complementary sequence mixers",
+        "Use only one layer type",
+        "Store every SSM state for every token"
+      ],
+      "correct": 0,
+      "explanation": "Mamba supplies efficient recurrent memory and attention supplies direct lookup at selected layers."
+    }
+  ]
+}

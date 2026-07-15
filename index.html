@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en" data-theme="transformer">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A beginner-first, end-to-end visual guide to Jamba: A Hybrid Transformer-Mamba Language Model.">
+  <meta property="og:title" content="Jamba — Paper 12 Explained">
+  <meta property="og:description" content="Intuition, visual mechanism, math, worked example, implementation notes, interview prep, and quiz.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://darshfatwani.github.io/paper-12-jamba/">
+  <meta property="og:image" content="https://darshfatwani.github.io/paper-12-jamba/og.jpg">
+  <link rel="canonical" href="https://darshfatwani.github.io/paper-12-jamba/">
+  <title>Jamba · Paper 12 Explained</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#lesson">Skip to lesson</a>
+  <div class="reading-line" aria-hidden="true"><span id="reading-progress"></span></div>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="Paper explained home">
+      <span class="brand-mark">P/12</span>
+      <span>Paper, decoded.</span>
+    </a>
+    <nav class="desktop-nav" aria-label="Lesson sections">
+      <a href="#intuition">Intuition</a>
+      <a href="#visual">Visual</a>
+      <a href="#math">Math</a>
+      <a href="#paper">Paper guide</a>
+      <a href="#interview">Interview</a>
+    </nav>
+    <a class="header-link" href="https://arxiv.org/abs/2403.19887" target="_blank" rel="noreferrer">Original paper ↗</a>
+  </header>
+
+  <main id="lesson">
+    <section class="hero" id="top">
+      <div class="hero-copy reveal">
+        <div class="meta-row">
+          <span class="pill">Paper 12 / 27</span>
+          <span>Hybrid Architectures</span>
+          <span>2024</span>
+        </div>
+        <p class="kicker">ZERO → INTUITION → MATH → IMPLEMENTATION</p>
+        <h1>Jamba: A Hybrid Transformer-Mamba Language Model</h1>
+        <p class="hero-summary">Jamba interleaves Mamba and attention layers and adds sparse experts, combining constant-state recurrent efficiency, precise content lookup, and high parameter capacity.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#problem">Start the lesson</a>
+          <a class="button button-secondary" href="https://arxiv.org/pdf/2403.19887" target="_blank" rel="noreferrer">Open paper PDF ↗</a>
+        </div>
+      </div>
+      <aside class="paper-ticket reveal" aria-label="Paper overview">
+        <div class="ticket-top"><span>READING PASS</span><strong>12</strong></div>
+        <div class="ticket-center">
+          <p>Jamba</p>
+          <div class="ticket-code" aria-hidden="true"><i style="height:24px"></i><i style="height:31px"></i><i style="height:38px"></i><i style="height:17px"></i><i style="height:24px"></i><i style="height:31px"></i><i style="height:38px"></i><i style="height:17px"></i><i style="height:24px"></i><i style="height:31px"></i><i style="height:38px"></i><i style="height:17px"></i><i style="height:24px"></i><i style="height:31px"></i><i style="height:38px"></i><i style="height:17px"></i><i style="height:24px"></i><i style="height:31px"></i><i style="height:38px"></i><i style="height:17px"></i><i style="height:24px"></i><i style="height:31px"></i></div>
+        </div>
+        <dl>
+          <div><dt>Authors</dt><dd>Oren Lieber et al.</dd></div>
+          <div><dt>Level</dt><dd>Advanced</dd></div>
+          <div><dt>Time</dt><dd>70 min</dd></div>
+          <div><dt>arXiv</dt><dd>2403.19887</dd></div>
+        </dl>
+      </aside>
+    </section>
+
+    <section class="lesson-strip" aria-label="Lesson path">
+      <span><b>01</b>Problem</span>
+<span><b>02</b>Intuition</span>
+<span><b>03</b>Mechanism</span>
+<span><b>04</b>Math</span>
+<span><b>05</b>Example</span>
+<span><b>06</b>Build</span>
+<span><b>07</b>Read</span>
+<span><b>08</b>Recall</span>
+<span><b>09</b>Interview</span>
+<span><b>10</b>Quiz</span>
+    </section>
+
+    <section class="content-section" id="prerequisites" data-section="prerequisites">
+      
+  <div class="section-head">
+    <p class="eyebrow">Before you begin</p>
+    <h2>Three ideas to know first</h2>
+    <p class="section-lede">Do not worry if these are fuzzy. Use them as a checklist, then return after the lesson.</p>
+  </div>
+      <div class="prereq-grid"><article><span>01</span><p>Transformer attention</p></article>
+<article><span>02</span><p>Mamba selective SSMs</p></article>
+<article><span>03</span><p>Sparse mixture-of-experts routing</p></article></div>
+      <button class="complete-button" type="button" data-complete="prerequisites">Mark section complete</button>
+    </section>
+
+    <section class="content-section split-section" id="problem" data-section="problem">
+      <div>
+  <div class="section-head">
+    <p class="eyebrow">01 · The problem</p>
+    <h2>Why did this paper need to exist?</h2>
+    
+  </div></div>
+      <div class="big-list"><article class="reveal"><span>01</span><p>Transformers offer strong content-based retrieval but long contexts create quadratic attention work and KV caches that grow with sequence length.</p></article>
+<article class="reveal"><span>02</span><p>Mamba offers linear sequence processing and fixed recurrent state, yet pure SSMs may not match attention on every associative recall or retrieval pattern.</p></article>
+<article class="reveal"><span>03</span><p>Dense parameter growth increases compute per token, while production models need more capacity under finite accelerator memory and latency budgets.</p></article></div>
+      <button class="complete-button" type="button" data-complete="problem">Mark section complete</button>
+    </section>
+
+    <section class="content-section" id="intuition" data-section="intuition">
+      
+  <div class="section-head">
+    <p class="eyebrow">02 · Intuition</p>
+    <h2>Build the mental model before the equations</h2>
+    <p class="section-lede">If you can retell these ideas in your own words, the derivation will feel much lighter.</p>
+  </div>
+      <div class="intuition-grid"><article class="number-card reveal"><span>01</span><p>Use many Mamba layers as efficient memory processors and periodically insert attention layers as exact content-addressable lookup checkpoints.</p></article>
+<article class="number-card reveal"><span>02</span><p>Place a sparse MoE feed-forward block in selected layers: every token activates only a few experts, so total parameters grow faster than per-token FLOPs.</p></article>
+<article class="number-card reveal"><span>03</span><p>The architecture is a systems tradeoff, not a claim that one primitive wins universally; layer ratios, active experts, cache size, and hardware jointly determine performance.</p></article></div>
+      <button class="complete-button" type="button" data-complete="intuition">Mark section complete</button>
+    </section>
+
+    <section class="content-section visual-section" id="visual" data-section="visual">
+      
+  <div class="section-head">
+    <p class="eyebrow">03 · Visual mechanism</p>
+    <h2>Interleaved hybrid block stack</h2>
+    <p class="section-lede">A typical repeating pattern uses mostly Mamba mixers, occasional attention mixers, and MoE feed-forward layers at a chosen cadence.</p>
+  </div>
+      <div class="visual-lab reveal" data-visual>
+        <div class="pipeline" role="img" aria-label="Interleaved hybrid block stack: four-stage mechanism"><div class="pipeline-node is-active" data-node="0"><span>1</span><strong>Tokens</strong></div><div class="pipeline-arrow" aria-hidden="true">→</div>
+<div class="pipeline-node" data-node="1"><span>2</span><strong>Q · K · V</strong></div><div class="pipeline-arrow" aria-hidden="true">→</div>
+<div class="pipeline-node" data-node="2"><span>3</span><strong>Context mix</strong></div><div class="pipeline-arrow" aria-hidden="true">→</div>
+<div class="pipeline-node" data-node="3"><span>4</span><strong>Next representation</strong></div></div>
+        <div class="visual-steps"><button type="button" class="visual-step is-active" data-step="0"><span>1</span>Normalize the residual stream and pass it through either Mamba or attention according to the layer schedule.</button>
+<button type="button" class="visual-step" data-step="1"><span>2</span>Add the mixer output back through a residual connection.</button>
+<button type="button" class="visual-step" data-step="2"><span>3</span>Run a dense MLP or route the token to selected experts in an MoE layer.</button>
+<button type="button" class="visual-step" data-step="3"><span>4</span>Repeat the pattern so cheap recurrent memory and global attention complement each other.</button></div>
+        <div class="visual-status" aria-live="polite"><span>Step 1</span><p>Normalize the residual stream and pass it through either Mamba or attention according to the layer schedule.</p></div>
+      </div>
+      <button class="complete-button" type="button" data-complete="visual">Mark section complete</button>
+    </section>
+
+    <section class="content-section" id="math" data-section="math">
+      
+  <div class="section-head">
+    <p class="eyebrow">04 · The math</p>
+    <h2>Decode the equations, one block at a time</h2>
+    <p class="section-lede">Read the plain-English sentence first. Then match each symbol to its job.</p>
+  </div>
+      <div class="math-stack">
+      <article class="math-card reveal">
+        <div class="math-number">M1</div>
+        <div>
+          <h3>Hybrid residual mixer</h3>
+          <div class="formula" role="math" aria-label="Hybrid residual mixer">x′ₗ = xₗ + Mixerₗ(Norm(xₗ)), Mixerₗ ∈ {Mamba, Attention}</div>
+          <p>Each layer selects one sequence-mixing primitive while preserving a common normalized residual interface.</p>
+          <details>
+            <summary>Decode every symbol</summary>
+            <ul class="symbol-list"><li>xₗ: residual stream</li>
+<li>Mixerₗ: scheduled layer type</li>
+<li>Norm: pre-normalization</li>
+<li>x′ₗ: post-mixer state</li></ul>
+          </details>
+        </div>
+      </article>
+
+      <article class="math-card reveal">
+        <div class="math-number">M2</div>
+        <div>
+          <h3>Top-k expert output</h3>
+          <div class="formula" role="math" aria-label="Top-k expert output">MoE(x)=Σᵢ∈TopK(r(x)) pᵢ(x)Eᵢ(x)</div>
+          <p>A router scores experts, activates only the best k for each token, and combines their outputs with routing weights.</p>
+          <details>
+            <summary>Decode every symbol</summary>
+            <ul class="symbol-list"><li>r(x): router logits</li>
+<li>pᵢ: normalized selected weight</li>
+<li>Eᵢ: expert MLP</li>
+<li>k: active expert count</li></ul>
+          </details>
+        </div>
+      </article>
+
+      <article class="math-card reveal">
+        <div class="math-number">M3</div>
+        <div>
+          <h3>Cache contrast</h3>
+          <div class="formula" role="math" aria-label="Cache contrast">attention cache ∝ Lattn × sequence × KV width; Mamba state ∝ Lmamba × state size</div>
+          <p>Only attention layers accumulate per-token keys and values; Mamba layers carry a fixed recurrent state, so interleaving cuts long-context cache growth.</p>
+          <details>
+            <summary>Decode every symbol</summary>
+            <ul class="symbol-list"><li>Lattn: number of attention layers</li>
+<li>Lmamba: number of Mamba layers</li>
+<li>sequence: decoded prefix length</li></ul>
+          </details>
+        </div>
+      </article></div>
+      <button class="complete-button" type="button" data-complete="math">Mark section complete</button>
+    </section>
+
+    <section class="content-section example-section" id="example" data-section="example">
+      
+  <div class="section-head">
+    <p class="eyebrow">05 · Worked example</p>
+    <h2>Cache savings from interleaving</h2>
+    <p class="section-lede">Compare a 32-layer all-attention model with a 32-layer hybrid containing 8 attention and 24 Mamba layers, assuming equal KV width in attention layers.</p>
+  </div>
+      <ol class="worked-steps"><li>The all-attention model stores KV entries for 32 layers at every cached token.</li>
+<li>The hybrid stores growing KV entries for only 8 layers; Mamba layers use fixed states.</li>
+<li>Ignoring the fixed states and other details, sequence-dependent KV storage is 8/32=25% of the all-attention baseline.</li></ol>
+      <div class="answer-box"><span>Answer</span><p>The simplified hybrid has roughly a fourfold reduction in the part of inference cache that grows with context length.</p></div>
+      <button class="complete-button" type="button" data-complete="example">Mark section complete</button>
+    </section>
+
+    <section class="content-section split-section" id="implementation" data-section="implementation">
+      <div>
+  <div class="section-head">
+    <p class="eyebrow">06 · Build it</p>
+    <h2>What changes when theory meets code?</h2>
+    <p class="section-lede">These are the checks that keep a correct-looking implementation from becoming a slow or unstable one.</p>
+  </div></div>
+      <ul class="check-list"><li>Represent the layer schedule explicitly in configuration so checkpoints exactly reproduce attention-to-Mamba and MoE cadence.</li>
+<li>Maintain two inference cache types: per-token KV tensors for attention layers and fixed convolution/SSM states for Mamba layers.</li>
+<li>Use capacity-aware expert routing and expert parallel collectives; sparse parameters save compute only if routing and communication are efficient.</li>
+<li>Benchmark prefill, decode, throughput, and memory separately across context lengths because the hybrid advantage changes with workload.</li></ul>
+      <button class="complete-button" type="button" data-complete="implementation">Mark section complete</button>
+    </section>
+
+    <section class="content-section paper-section" id="paper" data-section="paper">
+      
+  <div class="section-head">
+    <p class="eyebrow">07 · Original paper</p>
+    <h2>Read the paper without getting lost</h2>
+    <p class="section-lede">Use three passes. You are not supposed to understand every appendix on the first read.</p>
+  </div>
+      <div class="reading-grid">
+        <article><span>PASS 1</span><h3>Before reading</h3><ul><li>List strengths and costs of attention, Mamba, and MoE separately.</li>
+<li>Understand the difference between total and active parameter counts.</li></ul></article>
+        <article><span>PASS 2</span><h3>While reading</h3><ul><li>Track reported layer ratios and which blocks contain experts.</li>
+<li>Separate architectural ablations from system-level throughput results.</li></ul></article>
+        <article><span>PASS 3</span><h3>After reading</h3><ul><li>Design a 12-layer hybrid schedule and justify each attention position.</li>
+<li>Calculate KV-cache reduction for two candidate ratios.</li></ul></article>
+      </div>
+      <div class="paper-cta">
+        <div><p class="eyebrow">PRIMARY SOURCE</p><h3>Jamba</h3><p>Oren Lieber et al. · 2024 · arXiv:2403.19887</p></div>
+        <div><a class="button button-primary" href="https://arxiv.org/abs/2403.19887" target="_blank" rel="noreferrer">Abstract ↗</a><a class="button button-secondary" href="https://arxiv.org/pdf/2403.19887" target="_blank" rel="noreferrer">PDF ↗</a></div>
+      </div>
+      <button class="complete-button" type="button" data-complete="paper">Mark section complete</button>
+    </section>
+
+    <section class="content-section recall-section" id="recall" data-section="recall">
+      
+  <div class="section-head">
+    <p class="eyebrow">08 · Remember</p>
+    <h2>The small set of ideas worth carrying forward</h2>
+    
+  </div>
+      <div class="memory-grid"><article><span>1</span><p>Jamba = attention precision + Mamba efficiency + MoE capacity.</p></article>
+<article><span>2</span><p>Interleave mixers; do not force one mechanism to solve every dependency.</p></article>
+<article><span>3</span><p>Total parameters may be huge while active parameters per token stay smaller.</p></article></div>
+      <div class="pitfall-box"><h3>Common traps</h3><ul><li>A hybrid is not automatically faster; frequent format changes, expert communication, and weak fused kernels can erase theoretical savings.</li>
+<li>Total parameter count is not the same as memory touched or FLOPs used per token in an MoE model.</li>
+<li>The best attention-to-Mamba ratio is workload- and scale-dependent, so the paper&#039;s configuration is evidence, not a universal constant.</li></ul></div>
+      <button class="complete-button" type="button" data-complete="recall">Mark section complete</button>
+    </section>
+
+    <section class="content-section" id="interview" data-section="interview">
+      
+  <div class="section-head">
+    <p class="eyebrow">09 · Interview prep</p>
+    <h2>Questions that reveal real understanding</h2>
+    <p class="section-lede">Say your answer aloud before opening the explanation.</p>
+  </div>
+      <div class="interview-list">
+      <details class="interview-card">
+        <summary><span>Q1</span>Why retain any attention layers in Jamba?</summary>
+        <p>Attention provides direct content-addressed interaction between token pairs and can complement the compressed recurrent state on retrieval-heavy patterns.</p>
+      </details>
+
+      <details class="interview-card">
+        <summary><span>Q2</span>Where does Jamba&#039;s inference memory advantage come from?</summary>
+        <p>Mamba layers keep fixed-size recurrent states rather than a key-value vector for every previous token. Only the interleaved attention layers have sequence-growing KV caches.</p>
+      </details>
+
+      <details class="interview-card">
+        <summary><span>Q3</span>What does MoE add to the hybrid?</summary>
+        <p>It increases total parameter capacity and expert specialization while activating only a small number of expert MLPs per token, limiting dense compute growth.</p>
+      </details></div>
+      <button class="complete-button" type="button" data-complete="interview">Mark section complete</button>
+    </section>
+
+    <section class="content-section quiz-section" id="quiz" data-section="quiz">
+      
+  <div class="section-head">
+    <p class="eyebrow">10 · Self-check</p>
+    <h2>Can you retrieve the core ideas?</h2>
+    <p class="section-lede">Retrieval beats rereading. Check each answer and explain why the alternatives fail.</p>
+  </div>
+      <div class="quiz-list">
+      <fieldset class="quiz-card" data-correct="0" data-explanation="Each attention layer stores past keys and values; Mamba carries a fixed-size state.">
+        <legend><span>1</span>Which Jamba component has a cache that grows with decoded sequence length?</legend>
+        <div class="quiz-options">
+          <label><input type="radio" name="quiz-0" value="0"><span>Attention KV cache</span></label>
+<label><input type="radio" name="quiz-0" value="1"><span>Mamba recurrent state</span></label>
+<label><input type="radio" name="quiz-0" value="2"><span>RMSNorm gain</span></label>
+        </div>
+        <button class="button button-secondary check-answer" type="button">Check answer</button>
+        <p class="quiz-feedback" aria-live="polite"></p>
+      </fieldset>
+
+      <fieldset class="quiz-card" data-correct="0" data-explanation="Only selected experts run for each token while many expert parameters exist.">
+        <legend><span>2</span>Why add MoE layers?</legend>
+        <div class="quiz-options">
+          <label><input type="radio" name="quiz-1" value="0"><span>Increase capacity with sparse active compute</span></label>
+<label><input type="radio" name="quiz-1" value="1"><span>Remove all routing</span></label>
+<label><input type="radio" name="quiz-1" value="2"><span>Make attention quadratic</span></label>
+        </div>
+        <button class="button button-secondary check-answer" type="button">Check answer</button>
+        <p class="quiz-feedback" aria-live="polite"></p>
+      </fieldset>
+
+      <fieldset class="quiz-card" data-correct="0" data-explanation="Mamba supplies efficient recurrent memory and attention supplies direct lookup at selected layers.">
+        <legend><span>3</span>What is the central hybrid design idea?</legend>
+        <div class="quiz-options">
+          <label><input type="radio" name="quiz-2" value="0"><span>Interleave complementary sequence mixers</span></label>
+<label><input type="radio" name="quiz-2" value="1"><span>Use only one layer type</span></label>
+<label><input type="radio" name="quiz-2" value="2"><span>Store every SSM state for every token</span></label>
+        </div>
+        <button class="button button-secondary check-answer" type="button">Check answer</button>
+        <p class="quiz-feedback" aria-live="polite"></p>
+      </fieldset></div>
+      <div class="score-box" aria-live="polite"><span>Your score</span><strong id="quiz-score">0 / 3</strong></div>
+      <button class="complete-button" type="button" data-complete="quiz">Mark lesson complete</button>
+    </section>
+
+    <section class="finish-section">
+      <p class="eyebrow">END OF PAPER 12</p>
+      <h2>You now own the map. Revisit the math when you need the terrain.</h2>
+      <div class="finish-actions"><a class="button button-primary" href="#top">Review from top ↑</a><button class="button button-secondary" id="download-notes" type="button">Download memory notes</button></div>
+    </section>
+  </main>
+
+  <aside class="progress-dock" aria-label="Lesson completion">
+    <div><span>Lesson progress</span><strong id="completion-label">0%</strong></div>
+    <div class="completion-track"><span id="completion-bar"></span></div>
+  </aside>
+
+  <footer>
+    <div><span class="brand-mark">P/12</span><p>Independent educational notes. Read the original paper for authoritative details.</p></div>
+    <a href="https://arxiv.org/abs/2403.19887" target="_blank" rel="noreferrer">arXiv:2403.19887 ↗</a>
+  </footer>
+  <script>window.PAPER_META = {"slug":"jamba","shortTitle":"Jamba","memoryHooks":["Jamba = attention precision + Mamba efficiency + MoE capacity.","Interleave mixers; do not force one mechanism to solve every dependency.","Total parameters may be huge while active parameters per token stay smaller."]};</script>
+  <script src="script.js"></script>
+</body>
+</html>
